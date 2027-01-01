@@ -105,7 +105,7 @@ export function version(): string;
  * Visual encode (ADR-025/028): grayscale pixels (row-major, w*h bytes) → the
  * perceptual tile embedding (DocEmbedding JSON). For OCR/visual previews.
  */
-export function visual_encode_json(w: number, h: number, px: Uint8Array): string;
+export function visual_encode_json(w: number, h: number, px: Uint8Array | number[]): string;
 
 /**
  * Visual similarity (ADR-025): MaxSim between two DocEmbeddings (JSON) → score.
@@ -138,8 +138,8 @@ export interface InitOutput {
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
-    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

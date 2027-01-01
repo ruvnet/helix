@@ -1,0 +1,27 @@
+:root{color-scheme:dark;--mint:#72e7d1;--line:#2a4052;--muted:#a3b9ca;font:16px/1.55 system-ui,sans-serif;color:#edf6fc;background:#08121d}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 85% 0,#113047,transparent 52%)}
+main{max-width:920px;margin:auto;padding:0 clamp(16px,4vw,38px) 56px}
+header,.bar,.actions,header a{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{padding:22px 0;border-bottom:1px solid var(--line);margin-bottom:36px}
+header a:first-child{color:inherit;letter-spacing:.15em}
+a{color:var(--mint);font-weight:650;text-decoration:none;font-size:.94rem}
+a:hover{text-decoration:underline}
+small{font:650 .73rem ui-monospace,monospace;letter-spacing:.12em;color:var(--mint)}
+h1,h2{margin:5px 0;line-height:1.18;letter-spacing:-.035em}
+h1{font-size:clamp(2rem,6vw,3.7rem)}h2{font-size:clamp(1.15rem,4vw,1.6rem)}
+p,footer{color:var(--muted);margin:12px 0;max-width:70ch}
+footer{margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}
+.hint,footer,#status{font-size:.88rem}
+.actions{justify-content:flex-start;margin-top:22px}
+button,select{font:600 1rem system-ui;min-height:46px;background:#192e40;border:1px solid #3c5568;border-radius:12px;padding:10px 18px;color:inherit;cursor:pointer}
+.primary{color:#08262c;background:var(--mint);border-color:transparent}
+:disabled{opacity:.5;cursor:default}
+button:enabled:hover{filter:brightness(1.13)}
+:focus-visible{outline:3px solid #ffc682;outline-offset:3px}
+#panel{border-radius:20px;padding:clamp(16px,3vw,30px);border:1px solid var(--line);margin:24px 0;background:#0e1d2bf5}
+#plot{display:block;width:100%;margin:22px 0;background-color:#081726;background-image:linear-gradient(#223646 1px,transparent 1px),linear-gradient(90deg,#223646 1px,transparent 1px);background-size:10% 25%;border:1px solid var(--line);border-radius:8px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;color:var(--muted);font-size:.82rem}
+b{display:block;color:#f2fbff;font-size:clamp(1rem,2.4vw,1.3rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#status{margin:18px 0 0}#choose select{margin-top:12px}
+@media(max-width:620px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.actions button,#save{width:100%}header{margin-bottom:20px}#plot{min-height:112px}.bar>div{flex:1}}

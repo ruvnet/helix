@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0B1322" />
@@ -62,6 +64,7 @@
         <button class="nav-item" data-view="import"><span class="ni-dot"></span>Import</button>
         <button class="nav-item" data-view="sources"><span class="ni-dot"></span>Data sources</button>
       </nav>
+      <a href="./signals.html" class="guide-btn">SOMA signals ↗</a>
       <button class="guide-btn" id="open-guide">Step-by-step guide</button>
       <div class="engine-pill" id="engine-pill" title="WebAssembly engine status">
         <span class="dot"></span><span id="engine-text">loading engine…</span>
@@ -185,20 +188,20 @@
 
       <!-- IMPORT -->
       <section class="view hidden" data-view="import">
-        <p class="muted" style="margin:-6px 0 16px">Bring in everything you have — it's parsed on-device, normalized, and flows into your dashboard. Nothing leaves your browser.</p>
+        <p class="muted" style="margin:-6px 0 16px">Use files for one person only. Imported records are separate from the sample dashboard. <a class="link" href="./signals.html">Exchange signals with SOMA ↗</a></p>
         <div class="grid import-grid">
           <div class="card import-card">
             <div class="card-title">① Medical records · FHIR / EMR</div>
             <p class="muted small">Paste a FHIR R4 Bundle (or a single Observation), or drop a <code>.json</code> export.</p>
-            <textarea id="fhir-in" class="import-ta" spellcheck="false"></textarea>
+            <textarea maxlength="4000000" autocomplete="off" id="fhir-in" class="import-ta" spellcheck="false"></textarea>
             <div class="import-row"><label class="filebtn">Choose .json<input type="file" id="fhir-file" accept=".json,application/json" hidden></label>
               <button class="primary sm" id="fhir-import">Import records</button></div>
           </div>
 
           <div class="card import-card">
-            <div class="card-title">② Lab report · image or PDF (OCR)</div>
+            <div class="card-title">② Lab report · PNG or JPEG (OCR)</div>
             <p class="muted small">Drop a photo/scan of a lab report. It's OCR'd in-browser, then each value passes the safety gate (implausible/unit-less values are held for review — never auto-trusted).</p>
-            <label class="dropzone" id="ocr-drop"><input type="file" id="ocr-file" accept="image/*" hidden>
+            <label class="dropzone" id="ocr-drop"><input type="file" id="ocr-file" accept="image/png,image/jpeg" hidden>
               <span id="ocr-drop-label">📷 Drop a lab image, or click to choose</span></label>
             <div class="ocr-preview" id="ocr-preview"></div>
             <div class="import-status" id="ocr-status"></div>
@@ -223,13 +226,13 @@
           <div class="card import-card">
             <div class="card-title">③ Paste values · CSV</div>
             <p class="muted small">One row per value: <code>concept, code, value, unit, low, high</code></p>
-            <textarea id="csv-in" class="import-ta" spellcheck="false"></textarea>
+            <textarea maxlength="4000000" autocomplete="off" id="csv-in" class="import-ta" spellcheck="false"></textarea>
             <div class="import-row"><button class="primary sm" id="csv-import">Import values</button></div>
           </div>
 
           <div class="card import-result-card">
             <div class="card-title">Imported this session <span class="muted" id="import-count"></span></div>
-            <div id="import-log"><div class="report-empty">Imported values appear here and immediately flow into your Dashboard, Health report, and Ask Helix.</div></div>
+            <div id="import-log"><div class="report-empty">Local imports appear in Records, Health report and Ask Helix. Reload to clear this session.</div></div>
           </div>
         </div>
       </section>

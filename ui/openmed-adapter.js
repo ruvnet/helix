@@ -136,7 +136,8 @@ function assertLocalUrl(value) {
   const url = new URL(value, globalThis.location?.href ?? "http://localhost/");
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   const sameOrigin = globalThis.location && url.origin === globalThis.location.origin;
-  if (!loopback && !sameOrigin) {
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+      url.search || url.hash || !url.pathname.endsWith("/") || (!loopback && !sameOrigin)) {
     throw new TypeError("OpenMed model artifacts must be same-origin or loopback");
   }
 }
@@ -148,8 +149,8 @@ function validateLockShape(lock, variant) {
   const graph = { int8: "model_int8.onnx", fp32: "model.onnx", fp16: "model_fp16.onnx" }[
     variant
   ];
-  if (!graph) throw new TypeError("unsupported OpenMed ONNX variant");
-  if (!Array.isArray(lock.files) || !lock.files.some((file) => file.path.endsWith(graph))) {
+  if (!Object.hasOwn({ int8:1, fp32:1, fp16:1 }, variant)) throw new TypeError("unsupported OpenMed ONNX variant");
+  if (!Array.isArray(lock.files) || !lock.files.some((file) => file.path?.split("/").at(-1) === graph)) {
     throw new TypeError(`OpenMed artifact lock must include ${graph}`);
   }
 }
@@ -157,19 +158,21 @@ function validateLockShape(lock, variant) {
 async function verifyArtifacts(lock, modelUrl) {
   const base = new URL(modelUrl, globalThis.location?.href ?? "http://localhost/");
   const observed = [];
+  const paths = new Set();
   for (const file of lock.files) {
-    if (
-      file.path.startsWith("/") ||
-      file.path.split("/").includes("..") ||
-      /[\\:?#]/.test(file.path)
-    ) {
-      throw new TypeError("unsafe OpenMed artifact path");
+    if (typeof file.path !== "string" || paths.has(file.path) ||
+        !file.path.split("/").every((part) => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(part)) ||
+        typeof file.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(file.sha256)) {
+      throw new TypeError("unsafe OpenMed artifact path or digest");
     }
+    paths.add(file.path);
+  }
+  for (const file of lock.files) {
     const artifactUrl = new URL(file.path, base);
     if (artifactUrl.origin !== base.origin) {
       throw new TypeError("OpenMed artifact escaped the local model origin");
     }
-    const response = await fetch(artifactUrl, { cache: "no-store" });
+    const response = await fetch(artifactUrl, { cache: "no-store", redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
     if (!response.ok) throw new Error(`OpenMed artifact unavailable: ${file.path}`);
     const digest = await crypto.subtle.digest("SHA-256", await response.arrayBuffer());
     const sha256 = Array.from(new Uint8Array(digest), (byte) =>
