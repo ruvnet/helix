@@ -184,17 +184,15 @@ pub fn timeline_json(payload: &str) -> Result<String, JsValue> {
 #[wasm_bindgen]
 pub fn fhir_import_json(bundle: &str, source: &str) -> Result<String, JsValue> {
     let v: serde_json::Value = serde_json::from_str(bundle).map_err(err)?;
-    let entries = v["entry"].as_array().cloned().unwrap_or_default();
+    let entries = v["entry"].as_array().map(Vec::as_slice).unwrap_or_default();
     let mut records = Vec::new();
     let mut queued = 0usize;
-    // A bare Observation (not a Bundle) is also accepted.
-    let candidates: Vec<serde_json::Value> =
-        if entries.is_empty() && v["resourceType"] == "Observation" {
-            vec![v.clone()]
-        } else {
-            entries.iter().map(|e| e["resource"].clone()).collect()
-        };
-    for r in &candidates {
+    // Borrow each resource directly. Large bundles previously cloned every entry twice.
+    let single = (v["resourceType"] == "Observation").then_some(&v);
+    for r in single
+        .into_iter()
+        .chain(entries.iter().map(|e| &e["resource"]))
+    {
         match helix_connect::parse_observation(r, source) {
             Ok(rec) => records.push(rec),
             Err(_) => queued += 1,
@@ -228,6 +226,7 @@ pub fn population_range_coverage() -> usize {
 /// inference. Boundaries are UTF-8 byte offsets and must be returned with the
 /// model spans to [`openmed_gate_json`].
 #[wasm_bindgen]
+#[cfg(feature = "openmed")]
 pub fn openmed_plan_windows_json(
     text: &str,
     max_scalars: usize,
@@ -242,6 +241,7 @@ pub fn openmed_plan_windows_json(
 /// of at least 32 bytes. Expected validation failures return a serialized
 /// `blocked` decision instead of releasing text.
 #[wasm_bindgen]
+#[cfg(feature = "openmed")]
 pub fn openmed_gate_json(payload: &str, hmac_key: &[u8]) -> Result<String, JsValue> {
     let request: helix_openmed::GateRequest = serde_json::from_str(payload).map_err(err)?;
     let outcome = helix_openmed::release_or_block(&request, hmac_key);
@@ -338,6 +338,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "openmed")]
     fn openmed_window_plan_round_trips_through_json() {
         let output = openmed_plan_windows_json("A🙂 clinical note", 5, 2).unwrap();
         let coverage: helix_openmed::InferenceCoverage = serde_json::from_str(&output).unwrap();

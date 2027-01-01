@@ -18,7 +18,7 @@ const SHORT = { cardiometabolic: "Cardio", sleep: "Sleep", inflammation: "Inflam
 
 async function loadDossier() {
   try {
-    const res = await fetch("../ui/demo-dossier.json", { cache: "no-cache" });
+    const res = await fetch("./demo.json", { cache: "no-cache" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const d = await res.json();
     NOW = d.now;
@@ -27,7 +27,7 @@ async function loadDossier() {
       SYS = d.subsystems.map((s) => ({ n: SHORT[s.subsystem] || s.subsystem, v: s.value, c: s.color, sub: s }));
     }
   } catch (e) {
-    console.warn("demo-dossier.json unavailable, using fallback:", e.message);
+    console.warn("demo.json unavailable, using fallback:", e.message);
     records = [
       { id: "f1", source: "Quest Diagnostics", measured_at: NOW - 85 * DAY, method: "lab_feed", code: "2276-4", concept: "Ferritin", value: 22, unit: "ng/mL", reference_range: { low: 30, high: 400 }, confidence: 1 },
       { id: "f2", source: "Quest Diagnostics", measured_at: NOW - 40 * DAY, method: "lab_feed", code: "2276-4", concept: "Ferritin", value: 26, unit: "ng/mL", reference_range: { low: 30, high: 400 }, confidence: 1 },

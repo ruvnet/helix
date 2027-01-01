@@ -32,6 +32,16 @@ const DAY = 86_400_000;
 // vault records and flows through the SAME real WASM pipeline. Not a real person.
 let NOW = Date.UTC(2026, 5, 1); // fixed "now" (2026-06-01); overwritten by fixture
 let records = [];
+const localRecords = [];
+const esc = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
+function sourceBanner() {
+  const view = document.querySelector(".nav-item.active")?.dataset.view;
+  if (localRecords.length && ["ask", "records", "report", "import"].includes(view)) {
+    const el = document.getElementById("demo-banner");
+    el.hidden = false;
+    el.textContent = "LOCAL IMPORT · Unverified · Research only. Dashboard scores are separate samples. Reload to clear.";
+  } else renderDemoBanner();
+}
 let MEDS = [];
 let NOTES = [];
 let TIMELINE = [];
@@ -256,8 +266,8 @@ function renderBriefing() {
     const e = out.claims[0].evidence[out.claims[0].evidence.length - 1];
     const belowRange = e.reference_range && e.reference_range.low != null && e.value < e.reference_range.low;
     el.innerHTML = `${belowRange ? "Low ferritin may be behind your afternoon energy dips" : "Your ferritin looks on track"} —
-      it's ${e.value} ${e.unit} and ${dirWord}.
-      <span class="b-cite">${e.concept} ${e.value} ${e.unit} · ${e.source}</span>
+      it's ${e.value} ${esc(e.unit)} and ${dirWord}.
+      <span class="b-cite">${esc(e.concept)} ${e.value} ${esc(e.unit)} · ${esc(e.source)}</span>
       <span class="b-act" id="brief-ask">See the full answer →</span>`;
     document.getElementById("brief-ask").onclick = () => {
       document.querySelector('.nav-item[data-view="ask"]').click();
@@ -294,11 +304,12 @@ function renderAskChips() {
 }
 
 function runAsk() {
+  const input = localRecords.length ? localRecords : records;
   const q = QUESTIONS[+document.getElementById("ask-chips").dataset.sel];
   const payload = {
     concept_code: q.code,
-    records: records.filter((r) => r.code === q.code),
-    now: NOW,
+    records: input.filter((r) => r.code === q.code),
+    now: localRecords.length ? Date.now() : NOW,
     staleness_window_days: 365,
     confidence_floor: 0.5,
     reference_low: q.lo, reference_high: q.hi,
@@ -312,8 +323,8 @@ function renderAnswer(out, q) {
   if (out.outcome === "abstained") {
     return `<div class="ans-card ans-abstain">
       <div class="ans-h">✗ I don't have that yet</div>
-      <p>${out.message}</p>
-      <p class="cite">→ ${out.suggested_action}</p>
+      <p>${esc(out.message)}</p>
+      <p class="cite">→ ${esc(out.suggested_action)}</p>
       <div class="disclaimer">Helix abstains instead of guessing — this is a feature, not a failure.</div>
     </div>`;
   }
@@ -321,7 +332,7 @@ function renderAnswer(out, q) {
   if (a.escalation && a.escalation.level === "critical") {
     return `<div class="ans-card ans-escalate">
       <div class="ans-h">⚠ This needs a clinician now</div>
-      <p>${a.escalation.message}</p>
+      <p>${esc(a.escalation.message)}</p>
       <div class="disclaimer">Optimization tips are suppressed when a red-flag value fires (ADR-009). Augments, never replaces, your clinician.</div>
     </div>`;
   }
@@ -330,27 +341,27 @@ function renderAnswer(out, q) {
     || "insufficient readings for a trend";
   const claim = a.claims[0];
   const cites = claim.evidence
-    .map((e) => `<div class="cite">• ${e.concept} ${e.value} ${e.unit} — ${e.source}, ${fmtDate(e.measured_at)}</div>`)
+    .map((e) => `<div class="cite">• ${esc(e.concept)} ${e.value} ${esc(e.unit)} — ${esc(e.source)}, ${fmtDate(e.measured_at)}</div>`)
     .join("");
   const pct = tr.percent_change != null ? ` (${(tr.percent_change * 100).toFixed(0)}% vs first reading)` : "";
   return `<div class="ans-card ans-grounded">
     <div class="ans-h">✓ Grounded answer</div>
-    <p>${claim.text}</p>
+    <p>${esc(claim.text)}</p>
     ${cites}
     <p class="cite">trend: ${dir}${pct} · ${tr.sample_size} readings${tr.crossings.length ? " · crossed reference range" : ""}</p>
     <span class="tier-chip">TIER 1 · YOUR DATA</span>
-    ${a.recommendation ? `<p style="margin-top:10px">${a.recommendation.text}</p>` : ""}
+    ${a.recommendation ? `<p style="margin-top:10px">${esc(a.recommendation.text)}</p>` : ""}
     <div class="disclaimer">Not a diagnosis · every claim traces to a dated source you can open.</div>
   </div>`;
 }
 
 // ---- Records ----
-function renderRecords() {
+function renderRecords(input = records) {
   const body = document.getElementById("records-body");
   body.innerHTML = "";
   // Thousands of daily readings → group by concept, show the latest + a count.
   const groups = new Map();
-  records.forEach((r) => {
+  input.forEach((r) => {
     const key = (r.code || r.concept) + "|" + r.source;
     const g = groups.get(key);
     if (!g) groups.set(key, { latest: r, count: 1 });
@@ -359,13 +370,13 @@ function renderRecords() {
   const rows = [...groups.values()].sort((a, b) =>
     a.latest.source.localeCompare(b.latest.source) || a.latest.concept.localeCompare(b.latest.concept));
   document.getElementById("records-count").textContent =
-    `${rows.length} concepts · ${records.length.toLocaleString()} readings`;
-  rows.forEach(({ latest: r, count }) => {
+    `${rows.length} concepts (up to 1,000 shown) · ${input.length.toLocaleString()} readings`;
+  rows.slice(0,1000).forEach(({ latest: r, count }) => {
     const tr = document.createElement("tr");
     const rr = r.reference_range;
     const range = rr && (rr.low != null || rr.high != null) ? `${rr.low ?? "·"}–${rr.high ?? "·"}` : "—";
-    tr.innerHTML = `<td>${r.concept}</td><td>${r.value} ${r.unit}</td>
-      <td>${fmtDate(r.measured_at)}</td><td>${r.source}</td>
+    tr.innerHTML = `<td>${esc(r.concept)}</td><td>${r.value} ${esc(r.unit)}</td>
+      <td>${fmtDate(r.measured_at)}</td><td>${esc(r.source)}</td>
       <td>${range}</td><td>${count.toLocaleString()}</td>`;
     body.appendChild(tr);
   });
@@ -375,19 +386,19 @@ function renderRecords() {
 // ---- Sources ----
 function renderSources() {
   const sources = [
-    { n: "Apple Watch / Apple Health", s: "connected", d: "Sleep stages, resting HR, HRV, steps, SpO₂, workouts" },
-    { n: "Lose It", s: "connected", d: "Daily calories + protein / carbs / fat" },
-    { n: "RENPHO smart scale", s: "connected", d: "~50-metric body composition (weight, body-fat %, segmental)" },
-    { n: "Quest Diagnostics", s: "connected", d: "CBC, CMP, lipids, iron studies, vitamin D, A1c, hs-CRP" },
-    { n: "CVS Pharmacy", s: "connected", d: "Active medication list (RxNorm-coded)" },
-    { n: "Helix Family Medicine (EMR)", s: "connected", d: "Clinician visit notes & remarks" },
-    { n: "RuView (WiFi-CSI)", s: "live", d: "Contactless breathing/HR + fall/apnea screening — tap to run", demo: "sensing" },
-    { n: "rvDNA genome", s: "live", d: "User-owned genome + pharmacogenomics — tap to run", demo: "genome" },
+    { n: "Apple Watch / Apple Health", s: "sample", d: "Sleep stages, resting HR, HRV, steps, SpO₂, workouts" },
+    { n: "Lose It", s: "sample", d: "Daily calories + protein / carbs / fat" },
+    { n: "RENPHO smart scale", s: "sample", d: "~50-metric body composition (weight, body-fat %, segmental)" },
+    { n: "Quest Diagnostics", s: "sample", d: "CBC, CMP, lipids, iron studies, vitamin D, A1c, hs-CRP" },
+    { n: "CVS Pharmacy", s: "sample", d: "Active medication list (RxNorm-coded)" },
+    { n: "Helix Family Medicine (EMR)", s: "sample", d: "Clinician visit notes & remarks" },
+    { n: "RuView (WiFi-CSI)", s: "sample", d: "Contactless breathing/HR + fall/apnea screening — tap to run", demo: "sensing" },
+    { n: "rvDNA genome", s: "sample", d: "User-owned genome + pharmacogenomics — tap to run", demo: "genome" },
   ];
   const g = document.getElementById("sources-grid");
   g.innerHTML = sources
     .map((s, i) => `<div class="source" ${s.demo ? `data-demo="${s.demo}" style="cursor:pointer"` : ""} data-i="${i}"><h3>${s.n}</h3>
-      <span class="st ${s.s === "live" ? "connected" : s.s}">${s.s}</span>
+      <span class="st ${s.s}">${s.s}</span>
       <p class="muted" style="margin:10px 0 0;font-size:13px">${s.d}</p></div>`)
     .join("");
   g.querySelectorAll("[data-demo]").forEach((el) => {
@@ -396,7 +407,10 @@ function renderSources() {
 }
 
 // ---- Health report (full medical dashboard: bio-age, timeline, vitals, focus, recs) ----
-function renderReport() {
+function renderReport(input = records, now = NOW) {
+  for (const el of document.querySelectorAll(".bioage-card,.timeline-card,.meds-card,.notes-card")) {
+    el.classList.toggle("hidden", localRecords.length > 0);
+  }
   // Bio-age (ADR-034) — real PhenoAge from the persona's most-recent routine labs.
   const pheno = BIOAGE || {
     albumin_g_l: 47, creatinine_umol_l: 82, glucose_mmol_l: 5.0, crp_mg_dl: 0.11,
@@ -425,33 +439,33 @@ function renderReport() {
   renderNotes();
 
   // Vitals & key markers — latest value per concept from the dossier.
-  const byCode = {};
-  records.forEach((r) => { if (r.code && (!byCode[r.code] || r.measured_at > byCode[r.code].measured_at)) byCode[r.code] = r; });
-  document.getElementById("vitals-body").innerHTML = Object.values(byCode).map((r) => {
+  const byCode = Object.create(null);
+  input.forEach((r) => { if (r.code && (!byCode[r.code] || r.measured_at > byCode[r.code].measured_at)) byCode[r.code] = r; });
+  document.getElementById("vitals-body").innerHTML = Object.values(byCode).slice(0,1000).map((r) => {
     const rr = r.reference_range;          // may be null (vitals/devices/derived have no range)
     const lo = rr && rr.low != null ? rr.low : null;
     const hi = rr && rr.high != null ? rr.high : null;
-    const out = lo != null && r.value < lo ? "low" : hi != null && r.value > hi ? "high" : "ok";
+    const out = lo == null && hi == null ? "no range" : lo != null && r.value < lo ? "low" : hi != null && r.value > hi ? "high" : "ok";
     const col = out === "ok" ? "var(--ok)" : out === "low" ? "var(--vital2)" : "var(--warm)";
     const range = lo != null || hi != null ? `${lo ?? "·"}–${hi ?? "·"}` : `<span class="muted">—</span>`;
-    return `<tr><td>${r.concept}</td><td><b>${r.value}</b> ${r.unit}</td>
+    return `<tr><td>${esc(r.concept)}</td><td><b>${r.value}</b> ${esc(r.unit)}</td>
       <td class="muted">${range}</td>
       <td style="color:${col};font-weight:700">${out.toUpperCase()}</td></tr>`;
   }).join("");
 
   // Focus areas (ADR-032) — real rules over the records.
-  const focus = JSON.parse(focus_json(JSON.stringify({ records, now: NOW })));
+  const focus = JSON.parse(focus_json(JSON.stringify({ records: input, now })));
   const fl = document.getElementById("focus-list");
   fl.innerHTML = focus.length ? focus.map((f) =>
     `<div class="focus-item"><span class="focus-dot fd-${f.severity}"></span>
-      <div><div class="fi-msg">${f.message}</div>
+      <div><div class="fi-msg">${esc(f.message)}</div>
       <div class="fi-cite">${f.reason.replace("_", " ")} · ${f.cites.length} reading(s)</div></div></div>`).join("")
     : `<div class="report-empty">Nothing needs attention right now.</div>`;
 
   // Updates & recommendations (ADR-033) — grounded, evidence-tiered.
   const ans = JSON.parse(analyze_json(JSON.stringify({
-    concept_code: "2276-4", records: records.filter((r) => r.code === "2276-4"),
-    now: NOW, staleness_window_days: 365, confidence_floor: 0.5,
+    concept_code: "2276-4", records: input.filter((r) => r.code === "2276-4"),
+    now, staleness_window_days: 365, confidence_floor: 0.5,
     reference_low: 30, reference_high: 400, flat_band_per_day: 0.01, flat_band_frac: 0.08,
   })));
   const recs = [];
@@ -459,7 +473,7 @@ function renderReport() {
     recs.push({ tier: "TIER 1 · YOUR DATA", text: ans.recommendation.text });
   focus.forEach((f) => recs.push({ tier: "TIER 1 · YOUR DATA", text: f.message }));
   document.getElementById("recs-list").innerHTML = recs.length ? recs.map((r) =>
-    `<div class="rec-item"><span class="rec-tier">${r.tier}</span>${r.text}</div>`).join("")
+    `<div class="rec-item"><span class="rec-tier">${r.tier}</span>${esc(r.text)}</div>`).join("")
     : `<div class="report-empty">No new recommendations — everything's steady.</div>`;
 }
 
@@ -506,16 +520,18 @@ function sparkline(tl) {
 }
 
 // ---- Import (FHIR / OCR image / CSV → real records into the live dossier) ----
-let importedCount = 0;
+
 
 // Fill a population reference-range fallback (NHANES, helix-refranges) for records
 // that arrived without one — labeled so it never reads as the lab's own range.
 function fillPopRanges(recs) {
+  const cache = new Map();
   recs.forEach((r) => {
     const rr = r.reference_range;
     const hasRange = rr && (rr.low != null || rr.high != null);
     if (!hasRange && r.code) {
-      const pop = JSON.parse(population_range_json(r.code));
+      if (!cache.has(r.code)) cache.set(r.code,JSON.parse(population_range_json(r.code)));
+      const pop = cache.get(r.code);
       if (pop) {
         r.reference_range = { low: pop.low, high: pop.high };
         r.range_source = "population"; // tag for honest labeling
@@ -525,29 +541,31 @@ function fillPopRanges(recs) {
 }
 
 function addImportedRecords(recs, badge = "imported") {
+  if (localRecords.length + recs.length > 100000) return flashImport("Session limit exceeded. Choose fewer records.");
   fillPopRanges(recs);
-  recs.forEach((r) => records.push(r));
-  importedCount += recs.length;
-  // re-render everything that consumes records
-  renderRecords();
-  renderReport();
+  for (const r of recs) localRecords.push(r);
+  renderRecords(localRecords);
+  renderReport(localRecords, Date.now());
+  sourceBanner();
+  document.getElementById("answer").textContent = "Local records changed. Ask again to review.";
   const log = document.getElementById("import-log");
-  if (importedCount === recs.length) log.innerHTML = "";
-  recs.forEach((r) => {
+  const fragment = document.createDocumentFragment();
+  for (const r of recs.slice(-100)) {
     const div = document.createElement("div");
     div.className = "imp-row";
-    div.innerHTML = `<span>${r.concept} <b>${r.value}</b> ${r.unit}
-      <span class="imp-src">· ${r.source}${r.code ? " · " + r.code : ""}</span></span>
-      <span class="imp-badge imp-ok">${badge}</span>`;
-    log.appendChild(div);
-  });
-  document.getElementById("import-count").textContent = `· ${importedCount} value(s)`;
+    div.textContent = [r.concept,r.value,r.unit,r.source,r.code,badge].filter(v=>v!=null).join(" · ");
+    fragment.appendChild(div);
+  }
+  log.replaceChildren(fragment);
+  document.getElementById("import-count").textContent = `· ${localRecords.length} readings · latest batch, up to 100 shown`;
+  return true;
 }
 function logQueued(label, reason) {
   const log = document.getElementById("import-log");
+  if (log.childElementCount >= 200) return;
   const div = document.createElement("div");
   div.className = "imp-row";
-  div.innerHTML = `<span>${label} <span class="imp-src">· held: ${reason.replace(/_/g, " ")}</span></span>
+  div.innerHTML = `<span>${esc(label)} <span class="imp-src">· held: ${esc(reason.replace(/_/g, " "))}</span></span>
     <span class="imp-badge imp-queue">review</span>`;
   log.appendChild(div);
 }
@@ -581,13 +599,14 @@ rs1801133\t1\t11856378\tCT
 rs4988235\t2\t136608646\tGG`;
 
 function wireImport() {
-  document.getElementById("fhir-in").value = SAMPLE_FHIR;
-  document.getElementById("csv-in").value = SAMPLE_CSV;
+  document.getElementById("fhir-in").placeholder = "Paste your FHIR JSON here";
+  document.getElementById("csv-in").placeholder = "Concept, code, value, unit, low, high";
 
   // ① FHIR
   document.getElementById("fhir-import").onclick = () => importFhir(document.getElementById("fhir-in").value);
   document.getElementById("fhir-file").onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
+    if(f.size>4000000)return flashImport("FHIR files must be under 4 MB.");
     const r = new FileReader();
     r.onload = () => { document.getElementById("fhir-in").value = r.result; importFhir(r.result); };
     r.readAsText(f);
@@ -613,7 +632,7 @@ function wireImport() {
 function wireDrop(dropId, fileId, handler) {
   const drop = document.getElementById(dropId);
   const fileIn = document.getElementById(fileId);
-  const read = (f) => { const r = new FileReader(); r.onload = () => handler(r.result, f.name); r.readAsText(f); };
+  const read = (f) => { if(f.size>32000000)return flashImport("Choose a file up to 32 MB."); const r = new FileReader(); r.onload = () => handler(r.result, f.name); r.readAsText(f); };
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("drag"); };
   drop.ondragleave = () => drop.classList.remove("drag");
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("drag"); if (e.dataTransfer.files[0]) read(e.dataTransfer.files[0]); };
@@ -624,9 +643,9 @@ function importApple(xml, name) {
   const status = document.getElementById("apple-status");
   try {
     const recs = JSON.parse(apple_health_import_json(xml, "Apple Health"));
-    if (recs.length) { addImportedRecords(recs, "Apple Health"); status.innerHTML = `<span class="ok">✓ ${recs.length} record(s) from ${name || "export.xml"}</span>`; }
+    if (recs.length) { if (!addImportedRecords(recs, "Apple Health")) return; status.innerHTML = `<span class="ok">✓ ${recs.length} record(s) from ${esc(name || "export.xml")}</span>`; }
     else status.innerHTML = `<span class="warn">No recognized HealthKit records found.</span>`;
-  } catch (e) { status.innerHTML = `<span class="warn">Couldn't parse that file: ${e.message}</span>`; }
+  } catch (e) { status.innerHTML = `<span class="warn">Couldn't parse that file: ${esc(e.message)}</span>`; }
 }
 
 function importGenome(text, name) {
@@ -636,12 +655,13 @@ function importGenome(text, name) {
     if (r.records.length) addImportedRecords(r.records, "Genome");
     const findings = r.findings.map((f) => `${f.gene} ${f.label}: ${f.genotype} (${f.effect_allele_copies} copy)`).join("; ");
     status.innerHTML = r.findings.length
-      ? `<span class="ok">✓ ${r.total_variants.toLocaleString()} variants scanned · ${r.findings.length} finding(s)</span><div class="muted small" style="margin-top:6px">${findings}</div><div class="muted small" style="margin-top:4px">${r.caveat}</div>`
+      ? `<span class="ok">✓ ${r.total_variants.toLocaleString()} variants scanned · ${r.findings.length} finding(s)</span><div class="muted small" style="margin-top:6px">${esc(findings)}</div><div class="muted small" style="margin-top:4px">${esc(r.caveat)}</div>`
       : `<span class="warn">${r.total_variants.toLocaleString()} variants scanned · no annotated SNPs in this file.</span>`;
-  } catch (e) { status.innerHTML = `<span class="warn">Couldn't parse that file: ${e.message}</span>`; }
+  } catch (e) { status.innerHTML = `<span class="warn">Couldn't parse that file: ${esc(e.message)}</span>`; }
 }
 
 function importFhir(text) {
+  if (text.length > 4000000) return flashImport("Choose a smaller FHIR export.");
   try {
     const out = JSON.parse(fhir_import_json(text, "Imported FHIR"));
     if (out.records.length) addImportedRecords(out.records, "FHIR");
@@ -651,16 +671,18 @@ function importFhir(text) {
 }
 
 function importCsv(text) {
+  if (text.length > 4000000) return flashImport("Choose a smaller CSV.");
   const recs = [];
   text.split(/\n+/).forEach((line) => {
     const p = line.split(",").map((s) => s.trim());
     if (p.length < 4 || !p[0]) return;
     const [concept, code, value, unit, lo, hi] = p;
-    const v = parseFloat(value);
+    if ((lo && !Number.isFinite(Number(lo))) || (hi && !Number.isFinite(Number(hi)))) return;
+    const v = value ? Number(value) : NaN;
     if (!isFinite(v)) return;
     recs.push({
       id: `csv-${concept}-${Date.now()}-${recs.length}`, source: "Manual / CSV",
-      measured_at: NOW, method: "manual_entry", code: code || null, concept, value: v, unit: unit || "",
+      measured_at: Date.now(), method: "manual_entry", code: code || null, concept, value: v, unit: unit || "",
       reference_range: { low: lo ? parseFloat(lo) : null, high: hi ? parseFloat(hi) : null },
       confidence: 0.8,
     });
@@ -670,13 +692,14 @@ function importCsv(text) {
 
 // Thumbnail + perceptual fingerprint (helix-visual) for a dropped image. Returns
 // a short "looks like" note comparing it to previously-imported images.
-async function visualPreview(file) {
+async function visualPreview(file,url) {
   const prev = document.getElementById("ocr-preview");
   const img = new Image();
-  const url = URL.createObjectURL(file);
+
   await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
   // downscale to a small grayscale buffer for the perceptual encoder
-  const W = 96, H = Math.max(1, Math.round((img.height / img.width) * 96));
+  if(img.width*img.height>16000000)throw Error("Image exceeds 16 megapixels");
+  const W = 96, H = Math.min(384,Math.max(1, Math.round((img.height / img.width) * 96)));
   const cv = document.createElement("canvas");
   cv.width = W; cv.height = H;
   const ctx = cv.getContext("2d");
@@ -693,6 +716,7 @@ async function visualPreview(file) {
       const s = visual_maxsim_json(emb, m.emb);
       if (s > best) { best = s; bestName = m.name; }
     }
+    if(visualMemory.length>=12)visualMemory.shift();
     visualMemory.push({ name: file.name || "image", emb });
     note = bestName
       ? `🔎 visually ${Math.round(best * 100)}% similar to “${bestName}”`
@@ -702,20 +726,36 @@ async function visualPreview(file) {
   return url;
 }
 
-// In-browser OCR of a lab image (tesseract.js from CDN), then the helix-ocr safety gate.
+// Load the pinned local engine only when the user chooses an image.
+let ocrBusy = false;
 async function ocrImage(file) {
   const status = document.getElementById("ocr-status");
-  status.innerHTML = "Loading on-device OCR…";
-  let url;
+  if (ocrBusy) return;
+  if (file.size > 8000000 || !["image/jpeg","image/png"].includes(file.type)) {
+    status.textContent = "Choose a PNG or JPEG under 8 MB.";
+    return;
+  }
+  ocrBusy = true;
+  status.textContent = "Loading on-device OCR…";
+  let url,worker;
   try {
-    url = await visualPreview(file); // thumbnail + helix-visual fingerprint
-    const { default: Tesseract } = await import("https://esm.sh/tesseract.js@5");
-    status.innerHTML = "Reading the image…";
-    const { data } = await Tesseract.recognize(url, "eng");
-    URL.revokeObjectURL(url);
-    const candidates = extractAnalytes(data.text);
+    url = URL.createObjectURL(file);
+    await visualPreview(file,url);
+    if (!window.Tesseract) await new Promise((resolve,reject)=>{
+      const script=document.createElement("script");
+      script.src=new URL("./ocr/tesseract.min.js",import.meta.url).href;
+      script.onload=resolve;script.onerror=reject;document.head.append(script);
+    });
+    const asset = path => new URL("./ocr/"+path,import.meta.url).href;
+    worker=await window.Tesseract.createWorker("eng",1,{
+      workerBlobURL:false, workerPath:asset("worker.min.js"),
+      corePath:asset("tesseract-core-lstm.wasm.js"), langPath:asset(""), cacheMethod:"none"
+    });
+    status.textContent = "Reading the image…";
+    const {data}=await worker.recognize(file);
+    const candidates = extractAnalytes(data.text, data.confidence);
     if (!candidates.length) { status.innerHTML = `<span class="warn">No values found in that image.</span>`; return; }
-    const doc = { doc_label: file.name || "lab-image", imported_at: NOW, candidates };
+    const doc = { doc_label: file.name || "lab-image", imported_at: Date.now(), candidates };
     const gated = JSON.parse(ocr_ingest_json(JSON.stringify(doc), 0.5));
     // `Gated` is internally tagged: an accepted item spreads the ProvRecord fields
     // onto the object alongside status:"accepted". Strip status → the record.
@@ -725,12 +765,16 @@ async function ocrImage(file) {
     if (accepted.length) addImportedRecords(accepted, "OCR");
     status.innerHTML = `<span class="ok">✓ ${accepted.length} value(s) imported</span>${queued ? ` · <span class="warn">${queued} held for review</span>` : ""}`;
   } catch (e) {
-    status.innerHTML = `<span class="warn">OCR unavailable here (${e.message}). Try the CSV paste instead.</span>`;
+    status.innerHTML = `<span class="warn">OCR unavailable here (${esc(e.message)}). Try the CSV paste instead.</span>`;
+  } finally {
+    if(url)URL.revokeObjectURL(url);
+    ocrBusy=false;
+    await worker?.terminate();
   }
 }
 
 // Naive analyte extraction: lines like "Ferritin 28 ng/mL  (30-400)".
-function extractAnalytes(text) {
+function extractAnalytes(text,confidence) {
   const out = [];
   text.split(/\n+/).forEach((line) => {
     const m = line.match(/^([A-Za-z][A-Za-z0-9 \-]{1,30}?)\s+(-?\d+(?:\.\d+)?)\s*([A-Za-z%\/µ]+(?:\/[A-Za-z]+)?)?/);
@@ -739,7 +783,7 @@ function extractAnalytes(text) {
     out.push({
       label: m[1].trim(), value: parseFloat(m[2]), unit: (m[3] || "").trim(),
       reference_low: rr ? parseFloat(rr[1]) : null, reference_high: rr ? parseFloat(rr[2]) : null,
-      ocr_confidence: 0.9,
+      ocr_confidence: Number.isFinite(confidence) ? Math.max(0,Math.min(1,confidence/100)) : 0,
     });
   });
   return out;
@@ -747,7 +791,7 @@ function extractAnalytes(text) {
 
 function flashImport(msg) {
   const log = document.getElementById("import-log");
-  log.innerHTML = `<div class="report-empty">${msg}</div>`;
+  log.innerHTML = `<div class="report-empty">${esc(msg)}</div>`;
 }
 
 // Run a sample RuView WiFi-CSI reading through the real wasm adapter (ADR-020).
@@ -760,13 +804,13 @@ function runSensingDemo() {
   };
   const out = JSON.parse(sensing_reading_json(JSON.stringify(reading)));
   const recs = out.records
-    .map((r) => `<div class="cite">• ${r.concept} ${r.value} ${r.unit} — ${r.source} · conf ${r.confidence}</div>`)
+    .map((r) => `<div class="cite">• ${esc(r.concept)} ${r.value} ${esc(r.unit)} — ${esc(r.source)} · conf ${r.confidence}</div>`)
     .join("");
   const flags = out.flags
     .map((f) => `<div class="bd-row"><span>${f.state} <span class="muted">(${f.room})</span></span><b style="color:${f.level === "critical" ? "#fb7185" : "#f6c177"}">${f.level}</b></div>`)
     .join("");
-  openModal(`<h2>RuView WiFi-CSI · live</h2>
-    <p class="muted">Contactless vitals extracted on-device, mapped through the real Rust adapter (ADR-020).</p>
+  openModal(`<h2>RuView WiFi-CSI · synthetic sample</h2>
+    <p class="muted">Example readings processed on device, mapped through the real Rust adapter (ADR-020).</p>
     <div style="margin:12px 0">${recs}</div>
     <div class="muted" style="font-size:11.5px;letter-spacing:1px;font-weight:700">ESCALATION SCREENING FLAGS</div>
     ${flags}
@@ -786,12 +830,12 @@ function runGenomeDemo() {
   };
   const out = JSON.parse(genome_profile_json(JSON.stringify(profile)));
   const recs = out.records
-    .map((r) => `<div class="cite">• ${r.concept} — ${r.unit} · conf ${r.confidence}</div>`)
+    .map((r) => `<div class="cite">• ${esc(r.concept)} — ${esc(r.unit)} · conf ${r.confidence}</div>`)
     .join("");
   const adv = out.advisories
     .map((a) => `<p style="margin:6px 0;font-size:13px">⚕ ${a.message}</p>`)
     .join("");
-  openModal(`<h2>rvDNA genome · live</h2>
+  openModal(`<h2>rvDNA genome · synthetic sample</h2>
     <p class="muted">User-owned genome analyzed on-device, mapped through the real Rust adapter (ADR-021).</p>
     <div style="margin:12px 0">${recs}</div>
     ${adv}
@@ -807,13 +851,14 @@ function wireNav() {
     ask: ["Ask Helix", "Answered only from your data — with citations."],
     records: ["Records", "Every value, sourced and dated."],
     import: ["Import", "Bring in records, lab images, and values — parsed on-device."],
-    sources: ["Data sources", "Connect everything; it just works."],
+    sources: ["Data sources", "Example sources only. No devices connected."],
   };
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.onclick = () => {
       document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       const v = btn.dataset.view;
+      sourceBanner();
       document.querySelectorAll(".view").forEach((s) => s.classList.toggle("hidden", s.dataset.view !== v));
       document.getElementById("view-title").textContent = titles[v][0];
       document.getElementById("view-sub").textContent = titles[v][1];

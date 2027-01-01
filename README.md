@@ -5,6 +5,12 @@
 
 [![Helix management console](docs/ui/screenshots/dashboard.png)](https://ruvnet.github.io/helix/ui/)
 
+## Exchange a signal with SOMA
+
+Serve the checkout with `python3 -m http.server 8000 --bind 127.0.0.1` and open [Signal exchange](http://127.0.0.1:8000/ui/signals.html). Choose a SOMA recording, an Apple Health XML file or a FHIR heart rate export for one person. Review the trace, choose **Save for SOMA**, then use **Open Helix file** in the companion SOMA Signals viewer.
+
+The download is unencrypted and contains readings and elapsed seconds. Imported traces stay separate from the synthetic dashboard. This is a research viewer. See [ADR 052](docs/adr/ADR-052-soma-exchange.md) for limits, verification and rollback.
+
 <p align="center">
   <a href="https://ruvnet.github.io/helix/ui/#ask"><img src="docs/ui/screenshots/answer.png" alt="Grounded, cited answer — open the live demo" width="49%" /></a>
   <a href="https://ruvnet.github.io/helix/mobile/"><img src="docs/ui/screenshots/mobile.png" alt="Helix mobile PWA — open the live demo" width="22%" /></a>

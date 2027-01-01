@@ -1,8 +1,10 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#070b14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -17,11 +19,12 @@
       <header class="m-head">
         <div>
           <div class="greeting">Good morning</div>
-          <div class="sub" id="sync">everything's synced</div>
+          <div class="sub" id="sync">Synthetic sample · No devices</div>
         </div>
         <span class="helix-dot" aria-hidden="true"></span>
       </header>
 
+      <a href="../ui/signals.html" style="display:block;padding:12px;color:#72e7d1">SOMA signal exchange ↗</a>
       <div class="score-wrap">
         <svg viewBox="0 0 140 140" width="180" height="180" class="ring">
           <circle cx="70" cy="70" r="60" class="ring-bg"></circle>

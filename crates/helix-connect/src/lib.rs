@@ -151,23 +151,73 @@ pub fn parse_observation(
     })
 }
 
-/// Tiny ISO-8601 → epoch-millis parser for `YYYY-MM-DD[THH:MM:SS]Z`. Date-only or
-/// with time; returns `None` on anything it can't read. (No chrono dependency.)
+/// Parse a calendar date, FHIR timestamp or Apple Health export timestamp.
+/// Accept bare local times as UTC for compatibility. Never guess a malformed offset.
 fn parse_iso_millis(s: &str) -> Option<EpochMillis> {
     let b = s.as_bytes();
-    if b.len() < 10 || b[4] != b'-' || b[7] != b'-' {
+    if !s.is_ascii() || b.len() < 10 || b[4] != b'-' || b[7] != b'-' {
         return None;
     }
-    let num = |a: usize, z: usize| s.get(a..z)?.parse::<i64>().ok();
-    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) {
+    let digits = |part: &str| {
+        if !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        part.parse::<i64>().ok()
+    };
+    let (y, mo, d) = (digits(&s[..4])?, digits(&s[5..7])?, digits(&s[8..10])?);
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let last = match mo {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        _ => return None,
+    };
+    if y == 0 || !(1..=last).contains(&d) {
         return None;
     }
-    let (mut hh, mut mi, mut ss) = (0i64, 0i64, 0i64);
-    if b.len() >= 19 && b[10] == b'T' {
-        hh = num(11, 13)?;
-        mi = num(14, 16)?;
-        ss = num(17, 19)?;
+    let mut clock = 0;
+    if b.len() > 10 {
+        if b.len() < 19 || !matches!(b[10], b'T' | b' ') || b[13] != b':' || b[16] != b':' {
+            return None;
+        }
+        let (h, m, sec) = (
+            digits(&s[11..13])?,
+            digits(&s[14..16])?,
+            digits(&s[17..19])?,
+        );
+        if h > 23 || m > 59 || sec > 59 {
+            return None;
+        }
+        clock = (h * 3600 + m * 60 + sec) * 1000;
+        let mut suffix = &s[19..];
+        if let Some(frac) = suffix.strip_prefix('.') {
+            let n = frac.bytes().take_while(u8::is_ascii_digit).count();
+            if n == 0 {
+                return None;
+            }
+            let k = n.min(3);
+            clock += digits(&frac[..k])? * 10i64.pow((3 - k) as u32);
+            suffix = &frac[n..];
+        }
+        if !matches!(suffix, "" | "Z") {
+            let zone = suffix.strip_prefix(' ').unwrap_or(suffix);
+            let sign = match zone.as_bytes().first()? {
+                b'+' => 1,
+                b'-' => -1,
+                _ => return None,
+            };
+            let mm = match zone.len() {
+                5 => digits(&zone[3..])?,
+                6 if zone.as_bytes()[3] == b':' => digits(&zone[4..])?,
+                _ => return None,
+            };
+            let hh = digits(&zone[1..3])?;
+            if mm > 59 || hh > 14 || (hh == 14 && mm != 0) {
+                return None;
+            }
+            clock -= sign * (hh * 60 + mm) * 60_000;
+        }
     }
     // days since epoch via a civil-date algorithm (Howard Hinnant).
     let yy = if mo <= 2 { y - 1 } else { y };
@@ -176,7 +226,7 @@ fn parse_iso_millis(s: &str) -> Option<EpochMillis> {
     let doy = (153 * (if mo > 2 { mo - 3 } else { mo + 9 }) + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = era * 146097 + doe - 719468;
-    Some(((days * 86400 + hh * 3600 + mi * 60 + ss) * 1000) as EpochMillis)
+    Some(days * 86_400_000 + clock)
 }
 
 /// A connector: fetch FHIR observations for a concept, parsing them into records,
@@ -428,38 +478,17 @@ fn hk_map(hk_type: &str) -> Option<(&'static str, &'static str)> {
 
 /// Read the value of attribute `name` from a `<Record ...>` element body.
 fn attr<'a>(elem: &'a str, name: &str) -> Option<&'a str> {
-    let key = format!("{name}=\"");
-    let start = elem.find(&key)? + key.len();
-    let rest = &elem[start..];
-    let end = rest.find('"')?;
-    Some(&rest[..end])
+    elem.match_indices(name).find_map(|(i, _)| {
+        if i == 0 || !elem.as_bytes()[i - 1].is_ascii_whitespace() {
+            return None;
+        }
+        let rest = elem[i + name.len()..].strip_prefix("=\"")?;
+        Some(&rest[..rest.find('"')?])
+    })
 }
 
-/// Parse Apple Health's `startDate`/`creationDate` format
-/// `YYYY-MM-DD HH:MM:SS ±ZZZZ` (or ISO `T`) into epoch millis. Timezone offset is
-/// applied if present.
 fn parse_apple_date(s: &str) -> Option<EpochMillis> {
-    let s = s.trim();
-    if s.len() < 19 {
-        return parse_iso_millis(s);
-    }
-    let date = &s[..10];
-    let time = &s[11..19];
-    let base = parse_iso_millis(&format!("{date}T{time}"))?;
-    // optional " +0530" / " -0700" offset at the tail
-    let off_ms = s.get(20..).and_then(|tz| {
-        let tz = tz.trim();
-        let sign = match tz.chars().next()? {
-            '+' => 1,
-            '-' => -1,
-            _ => return None,
-        };
-        let hh: i64 = tz.get(1..3)?.parse().ok()?;
-        let mm: i64 = tz.get(3..5)?.parse().ok()?;
-        Some(sign * (hh * 3600 + mm * 60) * 1000)
-    });
-    // stored time is local; subtract offset to get UTC epoch
-    Some(base - off_ms.unwrap_or(0))
+    parse_iso_millis(s.trim())
 }
 
 /// Parse an Apple Health `export.xml` string into provenance records. Scans
@@ -469,7 +498,10 @@ fn parse_apple_date(s: &str) -> Option<EpochMillis> {
 pub fn parse_apple_health(xml: &str, source: &str, max_records: usize) -> Vec<ProvRecord> {
     let mut out = Vec::new();
     let mut idx = 0usize;
-    while let Some(rel) = xml[idx..].find("<Record ") {
+    while out.len() < max_records {
+        let Some(rel) = xml[idx..].find("<Record ") else {
+            break;
+        };
         let start = idx + rel;
         let end = match xml[start..].find('>') {
             Some(e) => start + e,
@@ -491,10 +523,12 @@ pub fn parse_apple_health(xml: &str, source: &str, max_records: usize) -> Vec<Pr
             continue;
         }
         let unit = attr(elem, "unit").unwrap_or("").to_string();
-        let measured_at = attr(elem, "startDate")
+        let Some(measured_at) = attr(elem, "startDate")
             .or_else(|| attr(elem, "creationDate"))
             .and_then(parse_apple_date)
-            .unwrap_or(0);
+        else {
+            continue;
+        };
 
         out.push(ProvRecord {
             id: RecordId::from(format!("apple-{source}-{}-{measured_at}", code)),
@@ -508,9 +542,6 @@ pub fn parse_apple_health(xml: &str, source: &str, max_records: usize) -> Vec<Pr
             reference_range: None,
             confidence: Confidence::new(0.9),
         });
-        if out.len() >= max_records {
-            break;
-        }
     }
     out
 }
@@ -538,6 +569,29 @@ mod apple_tests {
         assert_eq!(hr.value, 62.0);
         assert_eq!(hr.method, MeasurementMethod::Device);
         assert!(hr.measured_at > 0);
+    }
+
+    #[test]
+    fn timestamps_and_invalid_records() {
+        assert_eq!(
+            parse_iso_millis("1970-01-01T05:30:00.1234+05:30"),
+            Some(123)
+        );
+        assert_eq!(parse_iso_millis("1969-12-31T23:00:00-01:00"), Some(0));
+        assert!(parse_apple_date("2024-02-29 12:00:00 +0000").is_some());
+        for input in [
+            "2026-01-0🌐 00:00:00",
+            "2026-02-29",
+            "2026-04-31",
+            "2026-01-01T24:00:00",
+            "2026-01-01T01:00:00+14:01",
+            "2026-01-01+00",
+        ] {
+            assert_eq!(parse_apple_date(input), None);
+        }
+        assert!(parse_apple_health(SAMPLE, "s", 0).is_empty());
+        assert!(parse_apple_health(&SAMPLE.replace("startDate", "unknown"), "s", 10).is_empty());
+        assert!(parse_apple_health(&SAMPLE.replace("value=", "subvalue="), "s", 10).is_empty());
     }
 
     #[test]

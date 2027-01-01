@@ -1,5 +1,7 @@
 # Helix — Architecture Decision Records
 
+[ADR 052 | Local signal exchange with SOMA](ADR-052-soma-exchange.md)
+
 This directory holds the load-bearing architecture decisions for **Helix — Personal
 Health Intelligence (PHI)**, a private, local-first, anti-hallucination personal health
 intelligence platform built on the ruvnet stack (Ruflo + RuVector + Cognitum Seed +

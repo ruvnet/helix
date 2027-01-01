@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Signal exchange · Helix and SOMA</title>
+<link rel="icon" href="../mobile/icon.svg">
+<link rel="stylesheet" href="./signals.css">
+<script type="module" src="./signals.js"></script>
+</head>
+<body>
+<main>
+<header><a href="./"><img src="../mobile/icon.svg" alt="" width="29" height="29"> HELIX</a><a href="https://soma-ruv-atlas.ruv.chatgpt.site/#signals" target="_blank" rel="noopener noreferrer">Open SOMA ↗</a></header>
+<small>RESEARCH ONLY &nbsp; / &nbsp; LOCAL SESSION</small>
+<h1>Signal exchange</h1>
+<p>Review a SOMA recording or extract heart rate from one person's health export. Choose a trace to take back to SOMA.</p>
+<section>
+<div class="actions">
+<button id="open" class="primary">Open SOMA file</button>
+<button id="health">Open health export</button>
+<input type="file" id="signalFile" accept=".json,application/json" hidden>
+<input type="file" id="healthFile" accept=".json,.xml,application/json,application/xml,text/xml" hidden>
+</div>
+<p class="hint">SOMA JSON up to 1 MB · Apple Health XML up to 32 MB · FHIR JSON up to 4 MB</p>
+</section>
+<section id="panel">
+<div class="bar"><div><small id="tag">NO SOURCE</small><h2 id="title">Waiting for a recording</h2></div><button id="clear" disabled>Clear</button></div>
+<label hidden id="choose">Trace <select id="kind"></select></label>
+<svg viewBox="0 0 820 200" role="img" aria-label="Values in sample order. No data." id="plot">
+<path id="line" fill="none" stroke="#72e7d1" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+</svg>
+<div class="stats">
+<div>Samples<b id="n">…</b></div><div>Elapsed<b id="span">…</b></div>
+<div>Minimum<b id="min">…</b></div><div>Mean<b id="mean">…</b></div><div>Maximum<b id="max">…</b></div>
+</div>
+<p id="status" role="status">No reading loaded. Graphs use sample order and automatic scaling.</p>
+</section>
+<div class="bar"><button id="save" class="primary" disabled>Save for SOMA</button><a href="../mobile/">Mobile dashboard ↗</a></div>
+<p class="hint">Saves an unencrypted file with the selected readings, elapsed seconds, signal type, unit, format and writer. Keep downloads private. In SOMA Signals choose Open Helix file.</p>
+<footer>Unverified files stay separate from demo scores and clinical records. No diagnosis or monitoring. Clearing this view does not erase downloads.</footer>
+</main>
+</body></html>

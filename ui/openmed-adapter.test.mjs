@@ -129,3 +129,15 @@ test("rejects model digest drift before inference", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("artifact verification rejects unsafe locations before loading", async () => {
+  const wasm={openmed_plan_windows_json:()=> '{"windows":[]}',openmed_gate_json:()=> '{}'};
+  const options={wasm, runtime:{}, artifactLock:lock, modelUrl:"/models/openmed/"};
+  for (const modelUrl of ["ftp://localhost/","http://user@localhost/","http://localhost/?query"]) {
+    assert.throws(()=>createOpenMedAdapter({...options,modelUrl}));
+  }
+  for (const path of ["%2e%2e/config.json","../config.json","model_int8.onnx","//other.invalid/a"]) {
+    const adapter=createOpenMedAdapter({...options,artifactLock:{...lock,files:[...lock.files,{path,sha256}]}});
+    await assert.rejects(adapter.deidentify("example",new Uint8Array(32)),/unsafe OpenMed/);
+  }
+});
